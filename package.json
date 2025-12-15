@@ -1,0 +1,16 @@
+{
+  "name": "lure-goto",
+  "version": "1.0.0",
+  "description": "1. Update the `config` object in `automated_example.js` with your own values.\r 2. Run the script: `node automated_example.js`\r 3. Approve the new scope: You will be asked to grant the new permission in the browser.\r 4. The request should now succeed.",
+  "main": "automated-server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1"
+  }
+}

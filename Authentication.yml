@@ -1,0 +1,559 @@
+openapi: 3.0.0
+info:
+  version: 1.0.0
+  title: Authentication API
+  description: |
+    This is an implementation of [OAuth 2.0](https://oauth.net/2/).
+
+    # Obtaining Client Credentials
+
+    To access APIs, you need a client ID, a redirect URI, and optionally a client secret. This information is used to authorize your application.
+
+
+    In the following sections:
+
+    - client ID is referenced by `{CLIENT_ID}`
+
+    - client secret is referenced by `{CLIENT_SECRET}`
+
+    - redirect URI is referenced by `{REDIRECT_URI}`
+
+
+    ## Managing Your Client
+
+    To create and manage clients, use the [Client Management Portal](https://developer.logmeininc.com/clients).
+    This portal will also allow you to alter the scopes requested by your application.
+
+    # Authorization Flows
+
+    To make calls to our APIs, you need an access token. To obtain it, you need to go through one of the authorization grant flows.
+
+    We support the two most used flows to obtain an access token:
+
+    - [Implicit Grant](https://tools.ietf.org/html/rfc6749#section-4.2)
+
+    - [Authorization Code Grant](https://tools.ietf.org/html/rfc6749#section-4.1)
+
+
+    The Implicit Grant flow is designed to be used by user-agent-based applications (e.g. Javascript applications) that cannot store client secrets in a safe way. In this flow, the authorization server does not authenticate the client. Also, the access token may be exposed to the user or anything that can access the user's browser stored information.
+
+
+    The Authorization Code Grant flow is designed to be used by applications that can store the client secrets securely (e.g. server-side web application). Because the user only authenticates with the authorization server, the user's credentials are never shared with the client.
+
+
+    The Authorization Code Grant flow provides a few important security benefits over Implicit Grant flow, such as the ability to authenticate the client, as well as the transmission of the access token directly to the client without passing it through the user's browser.
+
+
+    Moreover, when using the Authorization Code Grant flow, the access token can be refreshed indefinitely. It gives your application the ability to get a new access token without forcing the user to go over a new authentication flow.
+
+    ## Implicit Grant
+
+    In the [Implicit Grant flow](https://tools.ietf.org/html/rfc6749#section-4.2), your browser based user interfaces can obtain a valid `{ACCESS_TOKEN}` for our APIs in two steps:
+
+
+    1. Redirect the user to our authorization URL
+
+    2. Handle the access token on your side
+
+
+    ### 1. Redirect the user to our authorization URL
+
+    You can begin the OAuth 2.0 implicit grant flow for a user by directing the user's browser to the following authorization endpoint:
+
+
+    ```
+    https://authentication.logmeininc.com/oauth/authorize?response_type=token&
+      client_id={CLIENT_ID}&redirect_uri={REDIRECT_URI}&scope={SCOPE}%20{ANOTHER_SCOPE}&state={STATE}
+
+    ```
+
+    state parameter is optional, see the [/authorize](#tag/Authorize/paths/~1authorize/get) parameters section at the bottom for more details.
+
+
+    The authentication server prompts the user to authenticate using their credentials if they are not already authenticated, and proceeds to prompt the user to accept the scopes requested in the URL above.
+
+    Upon successful authentication and approval of the requested scopes, the authorization server redirects the user's browser to the redirect URI (`{REDIRECT_URI}`) provided in the request above.
+
+
+    Note that you must provide a redirect URI which is associated to your client ID when initiating the OAuth 2.0 implicit grant flow. You specified your redirect URIs when you initially applied for a client ID.
+
+
+    ### 2. Handle the access token on your side
+
+    The page content located at your redirect URI should contain browser code capable of extracting the `access_token` from the URL fragment and directing the user back to the appropriate location in your application. Note that it is a best practice to remove this URL, with its fragment, from the user's browsing history as it contains sensitive security information.
+
+
+
+    ```
+
+    {REDIRECT_URI}#access_token={ACCESS_TOKEN}&token_type=Bearer&expires_in={EXPIRATION_TIME}&
+      principal={principal}&scope={SCOPE}%20{ANOTHER_SCOPE}&state={STATE}
+
+    ```
+
+    - `access_token` is a token granting access to our APIs. It should be stored securely within
+      your application in order to make subsequent calls to our APIs.
+    - `token_type` is the type of the token issued, always "Bearer".
+
+    - `expires_in` is the period, in seconds, until the access token expires and may no longer be used.
+
+    - `principal` is the user principal (email) that just logged in.
+
+    - `state` is the previously passed state by the client on the authorization endpoint (optional)
+
+    - `scope` is the allowed scope(s) for the issued token, separated by a whitespace (optional)
+      If no scope is specified, the access token will get all scopes assigned to the given client ID.
+
+    ----------------
+
+
+    ## Authorization Code Grant
+
+    In the [Authorization Code Grant flow](https://tools.ietf.org/html/rfc6749#section-4.1) your service obtains an access token using the following the steps:
+
+
+    1. Redirect the user to our authorization URL
+
+    2. Exchange the authorization code for an access token and refresh token
+
+    3. When access token is expired, refresh the access token using your refresh token
+
+
+    ### 1. Redirect the user to our authorization URL
+
+    Redirect the user's browser to the authorization endpoint:
+
+
+    ```
+
+    https://authentication.logmeininc.com/oauth/authorize?response_type=code&client_id={CLIENT_ID}&
+      redirect_uri={REDIRECT_URI}&scope={SCOPE}%20{ANOTHER_SCOPE}&state={STATE}
+
+    ```
+
+
+    The authentication server prompts the user to authenticate using their credentials, if they are not already authenticated, and proceeds to prompt the user to accept the scopes requested in the URL.
+
+    Upon successful authentication and approval of the requested scopes, the authorization server redirects the user's browser to the redirect URI `{REDIRECT_URI}` provided in the request, with the authorization code and `{STATE}` (optional) as query parameters:
+
+    ```
+
+    {REDIRECT_URI}?code={AUTHORIZATION_CODE}&state={STATE}
+
+    ```
+
+
+    ### 2. Exchange the authorization code for an access token
+
+    Your service should request an access token to the token endpoint by including the authorization code received in the previous step.
+
+
+    When making the request, your service must authenticate with the authorization server using the client ID and client secret encoded in base64 (`base64("{CLIENT_ID}:{CLIENT_SECRET}")`), as defined in [Basic Authentication Scheme](https://tools.ietf.org/html/rfc2617#section-2), and noted as `{AUTHORIZATION_TOKEN}` in the next example.
+
+
+    ```
+
+    curl https://authentication.logmeininc.com/oauth/token -H 'Authorization: Basic {AUTHORIZATION_TOKEN}' 
+      -H 'Content-Type: application/x-www-form-urlencoded' 
+      --data 'grant_type=authorization_code&redirect_uri={REDIRECT_URI}&
+        client_id={CLIENT_ID}&code={AUTHORIZATION_CODE}'
+
+    ```
+
+
+    The server responds with a JSON object, as shown below:
+
+    ```
+
+    {
+      "access_token": "{ACCESS_TOKEN}",
+      "refresh_token": "{REFRESH_TOKEN}",
+      "token_type": "Bearer",
+      "expires_in": 3600,
+      "scope": "{SCOPE} {ANOTHER_SCOPE}"
+      "principal": "someone@example.com"
+    }
+
+    ```
+
+    - `access_token` is a token granting access to our APIs. It should be stored securely within your application in order to make subsequent calls to Goto Connect APIs.
+
+    - `refresh_token` is a refresh token, which can be used to obtain new access and refresh tokens. It should be stored securely within your application.
+
+    - `token_type` is the type of the token issued, always "Bearer".
+
+    - `expires_in` is the period, in seconds, until the access token expires and may no longer be used.
+
+    - `scope` The allowed scope(s) for the issued token
+
+    - `principal` is the user principal (email) that just logged in.
+
+
+    Note:  More fields can be returned in this response, you SHOULD handle unknown properties gracefully.
+
+
+    ### 3. When access token is expired, refresh the access token using a your refresh token
+
+    If your access token becomes invalid or expires, you can exchange a refresh token received in the [Authorization Code Grant flow](https://tools.ietf.org/html/rfc6749#section-4.1) for a new access token using the token endpoint.
+
+
+    When making the request, your service must authenticate with the authorization server using the client ID and client secret encoded in base64 (`base64("{CLIENT_ID}:{CLIENT_SECRET}")`), as defined in [Basic Authentication Scheme](https://tools.ietf.org/html/rfc2617#section-2).
+
+
+    ```
+
+    curl https://authentication.logmeininc.com/oauth/token -H 'Authorization: Basic {AUTHORIZATION_TOKEN}' -H 'Content-Type: application/x-www-form-urlencoded' --data 'grant_type=refresh_token&refresh_token={REFRESH_TOKEN}'
+
+    ```
+
+
+    The server responds with the same JSON object as in Step 2.
+
+    *Important Note*: A new refresh token will only be given if 60% of the original refresh token time to live has passed.
+
+    # Token sizes
+
+    Tokens can have different lengths depending on the requested scopes. We officially support the following maximum sizes:
+
+    - Authorization codes: 4096 characters
+
+    - Access tokens: 4096 characters
+
+    - Refresh tokens: 4096 characters
+paths:
+  /authorize:
+    get:
+      x-nocode: true
+      summary: Start the flow to get a token for a user
+      tags:
+        - Authorize
+      description: |
+        The entry point to the OAuth 2.0 flows supported by GoTo.
+        You use this authorization endpoint to acquire the access tokens needed to invoke our APIs.
+        This endpoint follows the definition of an [authorization endpoint](https://tools.ietf.org/html/rfc6749#section-3.1) as described in [RFC6749](https://tools.ietf.org/html/rfc6749).
+      parameters:
+        - name: response_type
+          in: query
+          description: |
+            The `response_type` changes depending on the OAuth flow you are performing:
+            * For [Authorization Code Grant flow](https://tools.ietf.org/html/rfc6749#section-4.1)
+            use `code`.
+            * For [Implicit Grant flow](https://tools.ietf.org/html/rfc6749#section-4.2) use
+            `token`.
+          required: true
+          schema:
+            type: string
+            enum:
+              - code
+              - token
+        - name: client_id
+          in: query
+          description: |
+            The client ID (referred as `{CLIENT_ID}`) provided by GoTo during the registration
+            process.
+            It follows the definition of a [client ID](https://tools.ietf.org/html/rfc6749#section-2.2)
+            as defined by [RFC6749](https://tools.ietf.org/html/rfc6749).
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          description: |
+            The endpoint (referred as `{REDIRECT_URI}`) that our OAuth 2.0 flow redirects to
+            after the user has successfully authenticated and approved the requested scopes.
+            You must specify a redirect URI associated with your client ID (referred as
+            `{CLIENT_ID}`) when initiating the OAuth 2.0 flow.
+          required: true
+          schema:
+            type: string
+        - name: scope
+          in: query
+          description: |
+            A white space delimited list of scopes required by your application.
+            Our APIs define the scopes required for each resource and operation.
+            Refer to our APIs documentation for the intended API in order to determine the
+            scopes you must request.
+            We advise that you request the least number of scopes and the least privileged
+            scopes possible, in order increase the likelihood of users granting your
+            application permission to act on their behalf.
+            If no scope are specified, your access token will receive all scopes assigned to your client ID.
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: |
+            An opaque value used by the client to maintain state between the request and callback.
+            The authorization server includes this value when redirecting the user-agent back to the client.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: |
+            The grant request has been accepted and the flow can be continued by reaching the URI in the Location header. Note that in the case that you deny the requested scopes you'll be redirected to your `{REDIRECT_URI}` with an error without access token nor authorization code.
+          headers:
+            Location:
+              description: redirection URI.
+              schema:
+                type: string
+              example: '{REDIRECT_URI}?error=access_denied&error_description=User+denied+access'
+        '400':
+          description: |
+            Some parameter was wrong in the URL. You will see an error page mentioning it. Potential error cases are
+            - Missing, invalid, or mismatching redirection URI, or if the client identifier is missing or invalid;
+            - The request is missing token_type, includes an invalid token_type value, includes a parameter more than once, or is otherwise malformed;
+            - The client is not authorized to request an access token using this method;
+            - The requested scope is invalid, unknown, or malformed.
+          content:
+            text/html:
+              schema:
+                type: string
+  /token:
+    post:
+      summary: Exchange your authorization code or refresh token
+      tags:
+        - Tokens
+      description: |
+        Exchange an authorization code or refresh token for an access token.
+
+        This endpoint follows the definition of a [token endpoint](https://tools.ietf.org/html/rfc6749#section-3.2)
+        as described in [RFC6749](https://tools.ietf.org/html/rfc6749).
+      parameters:
+        - name: Authorization
+          in: header
+          description: |
+            Basic authentication with client ID and client secret encoded in base64
+            (`base64("{CLIENT_ID}:{CLIENT_SECRET}")`), as defined in
+            [Basic Authentication Scheme](https://tools.ietf.org/html/rfc2617#section-2).
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/AuthorizationCodeTokenRequest'
+                - $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: |
+            An access token and refresh token were issued.
+            It follows the definition of a [Successful Access Token Response](https://tools.ietf.org/html/rfc6749#section-5.1).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          description: |
+            The request is invalid, see error description for causes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseToken'
+      x-codeSamples:
+        - lang: Node + Axios
+          source: |-
+            var axios = require("axios").default;
+
+            var options = {
+              method: 'POST',
+              url: 'https://authentication.logmeininc.com/oauth/token',
+              headers: {
+                Authorization: 'SOME_STRING_VALUE',
+                'content-type': 'application/x-www-form-urlencoded'
+              },
+              data: {
+                grant_type: 'authorization_code',
+                code: 'string',
+                redirect_uri: 'string',
+                client_id: 'string'
+              }
+            };
+
+            axios.request(options).then(function (response) {
+              console.log(response.data);
+            }).catch(function (error) {
+              console.error(error);
+            });
+        - lang: Shell + Curl
+          source: |-
+            curl --request POST \
+              --url https://authentication.logmeininc.com/oauth/token \
+              --header 'Authorization: SOME_STRING_VALUE' \
+              --header 'content-type: application/x-www-form-urlencoded' \
+              --data grant_type=authorization_code \
+              --data code=string \
+              --data redirect_uri=string \
+              --data client_id=string
+        - lang: Python + Python3
+          source: |-
+            import http.client
+
+            conn = http.client.HTTPSConnection("authentication.logmeininc.com")
+
+            payload = "grant_type=authorization_code&code=string&redirect_uri=string&client_id=string"
+
+            headers = {
+                'Authorization': "SOME_STRING_VALUE",
+                'content-type': "application/x-www-form-urlencoded"
+                }
+
+            conn.request("POST", "/oauth/token", payload, headers)
+
+            res = conn.getresponse()
+            data = res.read()
+
+            print(data.decode("utf-8"))
+        - lang: Php + Http2
+          source: |-
+            <?php
+
+            $client = new http\Client;
+            $request = new http\Client\Request;
+
+            $body = new http\Message\Body;
+            $body->append(new http\QueryString([
+              'grant_type' => 'authorization_code',
+              'code' => 'string',
+              'redirect_uri' => 'string',
+              'client_id' => 'string'
+            ]));
+
+            $request->setRequestUrl('https://authentication.logmeininc.com/oauth/token');
+            $request->setRequestMethod('POST');
+            $request->setBody($body);
+
+            $request->setHeaders([
+              'Authorization' => 'SOME_STRING_VALUE',
+              'content-type' => 'application/x-www-form-urlencoded'
+            ]);
+
+            $client->enqueue($request)->send();
+            $response = $client->getResponse();
+
+            echo $response->getBody();
+        - lang: Ruby + Native
+          source: |-
+            require 'uri'
+            require 'net/http'
+            require 'openssl'
+
+            url = URI("https://authentication.logmeininc.com/oauth/token")
+
+            http = Net::HTTP.new(url.host, url.port)
+            http.use_ssl = true
+            http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+
+            request = Net::HTTP::Post.new(url)
+            request["Authorization"] = 'SOME_STRING_VALUE'
+            request["content-type"] = 'application/x-www-form-urlencoded'
+            request.body = "grant_type=authorization_code&code=string&redirect_uri=string&client_id=string"
+
+            response = http.request(request)
+            puts response.read_body
+servers:
+  - url: 'https://authentication.logmeininc.com/oauth'
+components:
+  schemas:
+    ErrorResponseToken:
+      type: object
+      required:
+        - error
+        - error_description
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_client
+            - invalid_grant
+            - unauthorized_client
+            - unsupported_grant_type
+            - invalid_scope
+        error_description:
+          type: string
+    TokenResponse:
+      type: object
+      required:
+        - access_token
+        - token_type
+        - expires_in
+        - scope
+        - principal
+      properties:
+        access_token:
+          type: string
+          description: |
+            is a token granting access to our APIs. It should be stored securely within your
+            application in order to make subsequent calls to our APIs
+        token_type:
+          type: string
+          description: 'is the type of the token issued, always "Bearer"'
+        refresh_token:
+          type: string
+          description: |
+            is a refresh token, which can be used to obtain new access and refresh tokens. It should
+            be stored securely within your application.
+            A new refresh token will only be given if 60% of the original refresh token time to live has passed. Normally, a refresh token last for 2592000 seconds (30 days), thus, you should wait at least 18 days to refresh if you want to get a new refresh_token.
+        expires_in:
+          type: integer
+          description: 'is the period, in seconds, until the access token expires and may no longer be used'
+        scope:
+          type: string
+          description: 'The allowed scope(s) for the issued token, separated by a whitespace'
+        principal:
+          type: string
+          description: is the email identifier that owns the token
+      example:
+        access_token: ACCESS_TOKEN
+        token_type: Bearer
+        refresh_token: REFRESH_TOKEN
+        expires_in: 3600
+        scope: users.v1.lines.read calls.v2.initiate
+        principal: someone@example.com
+    AuthorizationCodeTokenRequest:
+      type: object
+      properties:
+        grant_type:
+          description: |
+            Value should be `authorization_code` to issue an access token from an authorization
+            grant.
+          type: string
+          enum:
+            - authorization_code
+        code:
+          description: The authorization code received from the /grant request.
+          type: string
+        redirect_uri:
+          description: |
+            Redirect URI associated with your client ID. The same used to obtain the authorization
+            code.
+          type: string
+        client_id:
+          description: |
+            The client ID (referred as `{CLIENT_ID}`) provided by GoTo during the registration
+            process for access to our APIs.
+
+            It follows the definition of a [client ID](https://tools.ietf.org/html/rfc6749#section-2.2)
+            as defined by [RFC6749](https://tools.ietf.org/html/rfc6749).
+          type: string
+      required:
+        - grant_type
+        - code
+        - redirect_uri
+    RefreshTokenRequest:
+      type: object
+      properties:
+        grant_type:
+          description: |
+            Value should be `refresh_token` to refresh a token previously issued.
+          type: string
+          enum:
+            - refresh_token
+        refresh_token:
+          description: |
+            The refresh token received from the previous token request.
+          type: string
+      required:
+        - grant_type
+        - refresh_token
